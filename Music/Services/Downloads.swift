@@ -150,9 +150,7 @@ final class Downloads {
             states[id] = .done
             recomputeSize()
             // Keep artwork warm for offline use.
-            _ = await ImageCache.shared.image(for: track.coverURL(thumb: 100))
-            _ = await ImageCache.shared.image(for: track.coverURL(thumb: 400))
-            _ = await ImageCache.shared.image(for: track.coverURL(thumb: 600))
+            await ImageCache.shared.prefetch(track.artworkURLs)
         } catch is CancellationError {
             states[id] = nil
         } catch let error as URLError where error.code == .cancelled {

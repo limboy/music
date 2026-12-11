@@ -3,6 +3,7 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(Library.self) private var library
     @State private var kind: TrackKind = .song
+    @State private var page: TrackKind? = .song
     @State private var query = ""
     @State private var searching = false
     @State private var showDownloads = false
@@ -14,14 +15,32 @@ struct LibraryView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 14)
 
-            TabView(selection: $kind) {
-                ForEach(TrackKind.allCases) { k in
-                    CategoryPage(kind: k, query: query)
-                        .tag(k)
+            // Horizontal paging scroll view rather than a page-style TabView: UIPageViewController
+            // can leave a page's vertical offset stuck, pushing the list under the picker.
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(TrackKind.allCases) { k in
+                        CategoryPage(kind: k, query: query)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(k)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .clipped()   // keep the list from drawing over the picker
             .ignoresSafeArea(edges: .bottom)   // let rows scroll under the glass mini player
+        }
+        .onChange(of: page) { _, new in
+            guard let new, new != kind else { return }
+            withAnimation(.spring(duration: 0.45, bounce: 0.18)) { kind = new }
+        }
+        .onChange(of: kind) { _, new in
+            guard page != new else { return }
+            withAnimation(.smooth(duration: 0.35)) { page = new }
         }
         .background(Color(red: 0.04, green: 0.04, blue: 0.045).ignoresSafeArea())
         .sheet(isPresented: $showDownloads) {
@@ -224,13 +243,11 @@ private struct CategoryPage: View {
             VStack(spacing: 18) {
                 HStack(spacing: 12) {
                     actionButton("Play", icon: "play.fill") {
-                        if let first = tracks.first { player.play(first, in: tracks) }
+                        player.playAll(tracks)
                     }
-                    actionButton("Shuffle", icon: "shuffle") {
-                        player.shuffle(tracks)
-                    }
+                    .disabled(tracks.isEmpty)
+                    shuffleToggle
                 }
-                .disabled(tracks.isEmpty)
 
                 if tracks.isEmpty {
                     emptyState
@@ -266,6 +283,32 @@ private struct CategoryPage: View {
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(red: 0.46, green: 0.46, blue: 0.5).opacity(0.2)))
         }
         .buttonStyle(.plain)
+    }
+
+    /// A mode switch, not an action: it decides how Play and row taps build the queue.
+    private var shuffleToggle: some View {
+        let on = player.isShuffled
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) { player.toggleShuffle() }
+        } label: {
+            Label(on ? "Shuffle On" : "Shuffle", systemImage: "shuffle")
+                .font(.system(size: 16, weight: .semibold))
+                .symbolEffect(.bounce, value: on)
+                .foregroundStyle(on ? kind.accent : Color(white: 0.62))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(on ? kind.accent.opacity(0.18) : Color(red: 0.46, green: 0.46, blue: 0.5).opacity(0.2))
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(kind.accent.opacity(on ? 0.55 : 0), lineWidth: 1)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityLabel("Shuffle")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var emptyState: some View {

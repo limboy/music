@@ -60,6 +60,9 @@ struct Track: Codable, Identifiable, Hashable, Sendable {
         return PocketBase.fileURL(recordID: id, file: cover, thumb: thumb)
     }
 
+    /// Every cover size the UI shows; fetched together so a downloaded track looks right offline.
+    var artworkURLs: [URL?] { [coverURL(thumb: 100), coverURL(thumb: 400), coverURL(thumb: 600)] }
+
     var subtitle: String {
         album.isEmpty ? artist : "\(artist) · \(album)"
     }

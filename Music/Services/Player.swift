@@ -11,10 +11,15 @@ final class Player {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var isBuffering = false
+    private(set) var isShuffled = UserDefaults.standard.bool(forKey: Player.shuffleKey)
 
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
     var upNext: [Track] { queue.indices.contains(index + 1) ? Array(queue[(index + 1)...]) : [] }
     var progress: Double { duration > 0 ? min(1, currentTime / duration) : 0 }
+
+    /// The list as the user saw it, so shuffle can be turned off again.
+    @ObservationIgnored private var order: [Track] = []
+    private static let shuffleKey = "shuffleEnabled"
 
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
@@ -70,18 +75,37 @@ final class Player {
 
     func play(_ track: Track, in list: [Track]) {
         guard isPlayable(track) else { return }
-        let playable = list.filter(isPlayable)
-        queue = playable
-        index = playable.firstIndex(of: track) ?? 0
+        order = list.filter(isPlayable)
+        if isShuffled {
+            queue = [track] + order.filter { $0.id != track.id }.shuffled()
+            index = 0
+        } else {
+            queue = order
+            index = order.firstIndex(of: track) ?? 0
+        }
         load()
     }
 
-    func shuffle(_ list: [Track]) {
+    /// Play a whole list from the top, or from a random track when shuffle is on.
+    func playAll(_ list: [Track]) {
         let playable = list.filter(isPlayable)
-        guard !playable.isEmpty else { return }
-        queue = playable.shuffled()
-        index = 0
-        load()
+        guard let first = isShuffled ? playable.randomElement() : playable.first else { return }
+        play(first, in: playable)
+    }
+
+    /// Shuffle is a mode: turning it on reshuffles what's left around the current track,
+    /// turning it off returns to the list's original order without interrupting playback.
+    func toggleShuffle() {
+        isShuffled.toggle()
+        UserDefaults.standard.set(isShuffled, forKey: Self.shuffleKey)
+        guard let track = current else { return }
+        if isShuffled {
+            queue = [track] + order.filter { $0.id != track.id }.shuffled()
+            index = 0
+        } else {
+            queue = order
+            index = order.firstIndex(of: track) ?? 0
+        }
     }
 
     func togglePlay() {
