@@ -1,7 +1,19 @@
 import SwiftUI
+import UIKit
+
+/// Receives the wake-up iOS sends when background downloads finish while the app isn't running.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == Downloads.sessionID else { return completionHandler() }
+        Downloads.backgroundCompletion = completionHandler
+    }
+}
 
 @main
 struct MusicApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var library = Library()
     @State private var lyrics = LyricsService()
     @State private var downloads: Downloads
